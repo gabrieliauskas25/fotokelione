@@ -1,220 +1,95 @@
-# FotoKelionė – gynimo gidas
+# FotoRedaktorius – gynimo gidas
 
-Šis dokumentas padeda greitai rasti kiekvieną reikalavimą kode ir paaiškinti, kaip jis veikia.
-
-## Kaip greitai rasti kodą Android Studio (Mac)
-
-| Ką daryti | Klavišai |
-| --- | --- |
-| Rasti bet ką (failą, funkciją) | **Shift Shift** (du kartus) |
-| Ieškoti teksto visame projekte | **Cmd + Shift + F** |
-| Failo struktūra (visų funkcijų sąrašas) | **Cmd + F12** |
-| Pereiti į funkcijos apibrėžimą | **Cmd + paspaudimas** ant pavadinimo |
-| Grįžti atgal | **Cmd + [** |
-
-Patarimas: kiekvieno failo viršuje yra komentaras su to failo turiniu, o prie kiekvieno elemento – didžiosiomis raidėmis parašyta, kas tai yra (pvz. `// SLANKIKLIS`, `// RADIJO MYGTUKAI`). Ieškokite **Cmd + Shift + F** žodžiu, pvz. `SLANKIKLIS`.
-
-## Projekto struktūra
+## Failai
 
 ```
-app/src/main/java/lt/vilniustech/fotokelione/
-├── MainActivity.kt          ← programos pradžia (onCreate)
-├── Logic.kt                 ← skaičiavimai ir tikrinimas (be UI)
-├── PlannerViewModel.kt      ← duomenys ir veiksmai (būsena)
-├── CardViewModel.kt         ← 2 etapas: kortelės duomenys + saugojimas telefone
-└── ui/
-    ├── FotoKelioneApp.kt    ← Top App Bar, meniu „Autorius“, navigacija
-    ├── components/
-    │   └── Components.kt    ← bendri dizaino elementai (HeroCard ir kt.)
-    ├── screens/
-    │   ├── PlanScreen.kt    ← 1 ekranas „Planas“
-    │   ├── GearScreen.kt    ← 2 ekranas „Įranga“
-    │   ├── BudgetScreen.kt  ← 3 ekranas „Biudžetas“
-    │   └── CardScreen.kt    ← 4 ekranas „Kortelė“ (2 etapas)
-    └── theme/
-        └── Theme.kt         ← spalvos, šriftai, kampai
-app/src/main/res/
-├── values/strings.xml       ← VISI lietuviški tekstai
-├── values-en/strings.xml    ← VISI angliški tekstai
-└── drawable/                ← ikona, numatytoji nuotrauka, portfolio „kraunama“ / „klaida“ vaizdai
-app/src/test/java/lt/vilniustech/fotokelione/
-└── LogicTest.kt             ← unit testai
+app/src/main/java/lt/vilniustech/fotoredaktorius/
+├── MainActivity.kt          ← pradžia; App() rodo vieną iš 4 ekranų
+├── PhotoViewModel.kt        ← visa būsena ir veiksmai (ekranai, redaktorius, istorija)
+├── PhotoFiles.kt            ← išsaugojimas galerijoje, siuntimas el. paštu, vardo užrašas
+├── camera/CameraScreen.kt   ← kamera (CameraX) ir peržiūra (ReviewScreen)
+├── editor/
+│   ├── EditorState.kt       ← kas uždėta ant nuotraukos + UNDO/REDO (EditHistory)
+│   ├── Drawing.kt           ← kaip viskas nupiešiama (ekrane ir išsaugant)
+│   ├── Filters.kt           ← filtrai: juodai balta, sepija, ryškinimas
+│   └── EditorScreen.kt      ← redaktoriaus ekranas ir įrankiai
+└── history/
+    ├── PhotoHistory.kt      ← istorijos saugojimas (SharedPreferences, JSON)
+    └── HistoryScreen.kt     ← istorijos ekranas su ★
+res/drawable-nodpi/          ← objektų paveiksliukai: akiniai, triusio_ausys, karuna, usai
+res/xml/file_paths.xml       ← FileProvider aplankas siuntimui
 ```
 
-**Kaip keliauja duomenys** (svarbiausia suprasti):
+**Ekranų tvarka:** `CAMERA → REVIEW → EDITOR` (+ `HISTORY`). Kuris rodomas – `vm.screen` (`PhotoViewModel`).
 
-```
-Vartotojas paspaudžia  →  Ekranas (PlanScreen) kviečia  →  viewModel.togglePlaceDone(id)
-                                                               │
-                                       pakeičia mutableStateListOf sąrašą
-                                                               │
-                         Compose pastebi pakeitimą ir PERPIEŠIA ekraną (recomposition)
-```
-
-## Reikalavimai → kur jie yra kode
-
-### Ekranai
-
-| Reikalavimas | Failas | Funkcija |
-| --- | --- | --- |
-| Vietų sąrašas | `PlanScreen.kt` | `PlanScreen`, `PlaceCard` |
-| Filtras Visi / Laukia / Atlikta | `PlanScreen.kt` → `Logic.kt` | `FilterRow` → `filterPlaces` |
-| Žymėti atlikta | `PlanScreen.kt` → `PlannerViewModel.kt` | `Checkbox` kortelėje → `togglePlaceDone` |
-| Šalinti (+ „Atšaukti“) | `PlanScreen.kt` → `PlannerViewModel.kt` | `onDelete` → `removePlace` / `restorePlace` |
-| Progreso juosta | `PlanScreen.kt` → `Logic.kt` | `ProgressHeader` → `placeProgress` |
-| Pavadinimo tikrinimas | `PlanScreen.kt` → `Logic.kt` | `AddPlaceDialog` → `validateName` |
-| Įrangos žymėjimas „supakuota“ | `GearScreen.kt` | `GearCard` → `toggleGearPacked` |
-| Bendras svoris ir limitas | `GearScreen.kt` → `Logic.kt` | `WeightSummary` → `packedWeight`, `isOverLimit` |
-| Įspėjimas viršijus limitą | `GearScreen.kt` | `WeightSummary` → `AnimatedVisibility(visible = overLimit)` |
-| Biudžeto skaičiuoklė | `BudgetScreen.kt` → `PlannerViewModel.kt` → `Logic.kt` | `BudgetScreen` → `calculate` → `calculateBudget` |
-| 10 % rezervas | `Logic.kt` | `calculateBudget` (`RESERVE_RATE = 0.10`) |
-| Kablelis ir taškas | `Logic.kt` | `parseAmount` (`replace(',', '.')`) |
-| Neigiamos / neskaitinės atmetamos | `Logic.kt` | `parseAmount` (`value < 0` → `null`) |
-
-### Elementai (Material 3)
-
-| Elementas | Kur rasti (Cmd + Shift + F) |
-| --- | --- |
-| Mygtukas (`Button`) | `BudgetScreen.kt` – „Skaičiuoti“ |
-| FAB (`ExtendedFloatingActionButton`) | `PlanScreen.kt` – „Nauja vieta“, `GearScreen.kt` – „Naujas daiktas“ |
-| Žymimasis langelis (`Checkbox`) | `PlaceCard`, `GearCard` |
-| Jungiklis (`Switch`) | `AddPlaceDialog` (lauke), `BudgetScreen` (rezervas) |
-| Radijo mygtukai (`RadioButton`) | `AddPlaceDialog` (paros metas), `TransportOption` |
-| Slankiklis (`Slider`) | `AddPlaceDialog` (prioritetas), `WeightSummary` (limitas) |
-| Filtro žymos (`FilterChip`) | `FilterRow` |
-| Tekstiniai laukai (`OutlinedTextField`) | `AddPlaceDialog`, `AddGearDialog`, `AmountField` |
-| Išskleidžiamas sąrašas (`ExposedDropdownMenuBox`) | `AddPlaceDialog` – kategorija |
-| Tinklelis (`LazyVerticalGrid`) | `PlanScreen`, `GearScreen` |
-| Kortelės (`Card`) | `PlaceCard`, `GearCard`, `HeroCard`, `SectionCard` |
-| Progreso juostos (`LinearProgressIndicator`) | `ProgressHeader`, `WeightSummary` |
-| Ženkliukas (`Badge`) | `FotoKelioneApp.kt` → `DestinationIcon` |
-| Dialogai (`AlertDialog`) | `AddPlaceDialog`, `AddGearDialog`, `AuthorDialog` |
-| `Snackbar` | `PlanScreen` → `snackbarHostState.showSnackbar` |
-| Meniu (`DropdownMenu`) | `FotoKelioneApp.kt` – trijų taškų meniu |
-
-### Animacijos
-
-| Animacija | Kur |
-| --- | --- |
-| Kortelės išsiplėtimas `animateContentSize` | `PlaceCard` |
-| Rodyklės pasisukimas `animateFloatAsState` | `PlaceCard` |
-| Rezultato atsiradimas `AnimatedVisibility` | `BudgetScreen` (rezultatas), `WeightSummary` (įspėjimas) |
-
-### Kiti reikalavimai
+## Reikalavimai → kodas
 
 | Reikalavimas | Kur |
 | --- | --- |
-| Navigacija `NavHost` | `FotoKelioneApp.kt` |
-| Apatinė juosta (telefonas) `NavigationBar` | `FotoKelioneApp.kt` → `bottomBar` |
-| Šoninė juosta (planšetė) `NavigationRail` | `FotoKelioneApp.kt` → `if (useRail)` |
-| Ekrano dydžio nustatymas | `MainActivity.kt` → `calculateWindowSizeClass`, `FotoKelioneApp.kt` → `useRail` |
-| Tinklelis prisitaiko | `GridCells.Adaptive(minSize = ...)` `PlanScreen` ir `GearScreen` |
-| Top App Bar + „Autorius“ | `FotoKelioneApp.kt` → `TopAppBar`, `AuthorDialog` |
-| Prieinamumas (`contentDescription`) | ieškokite `contentDescription` – yra prie ikonų ir `Checkbox` |
-| Logika atskirta | `Logic.kt` + `PlannerViewModel.kt` |
-| Unit testai | `LogicTest.kt` |
+| Kamera valdoma iš savo programėlės | `CameraScreen.kt`: `ProcessCameraProvider`, `Preview`, `ImageCapture`, `PreviewView` |
+| Leidimas naudoti kamerą | `CameraScreen` → `RequestPermission()`; manifeste `CAMERA` |
+| Nufotografuoti | `takePhoto()` → `imageCapture.takePicture(...)` → `image.toBitmap()` |
+| Parodyti nuotrauką, „iš naujo“ / „patvirtinti“ | `ReviewScreen` → `vm.backToCamera()` / `vm.confirmPhoto()` |
+| Siųsti el. paštu + vardas, pavardė, grupė | `PhotoFiles.kt` → `stampAuthor()`, `sendByEmail()` (`ACTION_SEND`, `EXTRA_STREAM`, `FileProvider`) |
+| Akiniai, triušio ausys… (paveiksliuko failas) | `StickerType` (`EditorState.kt`), `Stickers.load()` ir `drawImage` (`Drawing.kt`) |
+| Sveikinimo tekstas | `vm.addText()`, piešiamas `drawText` (`Drawing.kt`) |
+| Rėmelis, tempiamas, keičiamas dydis | `vm.toggleFrame()`, tempimas `onDrag`, dydis – slankiklis „Dydis“ (`setSizeFraction`) |
+| Piešimas pirštu | `PhotoCanvas` → `pointerInput` + `detectDragGestures`; linija – `Stroke`, `drawPath` |
+| Spalva ir storis | Paletė `PALETTE` → `vm.chooseColor()`; slankiklis „Storis“ → `setLineWidthFraction()` |
+| Filtrai: sepija, juodai balta, sharpen | `Filters.kt` → `applyFilter()` (`ColorMatrix`, `sharpenPixels`) |
+| Išsaugoti pakeitimus į failą | `vm.save()` → `renderEdits()` → `saveToGallery()` (MediaStore) |
+| **(+1) Undo / redo** | `EditHistory` (`EditorState.kt`): `past`, `present`, `future` |
+| **(+1) Istorija su ★** | `PhotoHistory.kt`, `HistoryScreen.kt`, `vm.toggleFavorite()` |
 
-## 2 ETAPAS – vizitinė kortelė
+## Svarbiausios idėjos
 
-Naujas skirtukas **„Kortelė“** (`CardScreen.kt`) + kalbos perjungimas visai programėlei.
+**Koordinatės.** Viskas (linijos, objektai, tekstas, rėmelis) saugoma *nuotraukos pikseliais*. Ekrane nuotrauka sumažinama (`scale`) ir centruojama (`offset`); piršto vieta perskaičiuojama `toImage()`. Todėl išsaugota nuotrauka atrodo lygiai kaip ekrane.
 
-| Reikalavimas | Failas | Kur / funkcija |
-| --- | --- | --- |
-| Vizitinė kortelė: nuotrauka, el. paštas | `CardScreen.kt` | `ProfileHeader` (nuotrauka – `res/drawable/nuotrauka`, el. paštas – `AUTHOR_EMAIL` faile `FotoKelioneApp.kt`) |
-| Mygtukai CV / Portfolio | `CardScreen.kt` | `SectionButtons` → `CvSection`, `PortfolioSection` |
-| **Data Storage** – pridėti įrašai išlieka paleidus iš naujo | `CardViewModel.kt` | `addCv`, `addPortfolio` → `SharedPreferences` (JSON), `loadCv`, `loadPortfolio` |
-| **Kontakto forma + Intent** | `CardScreen.kt` → `Logic.kt` | `ContactSection`: `validateContact`, `Intent.ACTION_SENDTO` su `mailto:` |
-| **Lokalizavimas** LT / EN | `res/values/strings.xml`, `res/values-en/strings.xml` | kode visur `stringResource(R.string....)`; `enum` turi `@StringRes label` (`Logic.kt`) |
-| **Kalbos perjungiklis** | `FotoKelioneApp.kt` | meniu ⋮ → „Kalba“ → `switchLanguage` → `AppCompatDelegate.setApplicationLocales` |
-| **Skirtingi ekranai / pasukimas** | `CardScreen.kt`, `FotoKelioneApp.kt` | `BoxWithConstraints`: ≥ 600dp – dvi kolonos; `NavigationRail` planšetėje / gulsčiai; `verticalScroll` mažiems ekranams |
-| *(+1) Kamera* | `CardScreen.kt` → `CardViewModel.kt` | `rememberLauncherForActivityResult(TakePicturePreview())` → `savePhoto` (failas `nuotrauka.jpg`) |
-| *(+1) Nuotraukos iš interneto (Coil)* | `CardScreen.kt` | `PortfolioCard`: `AsyncImage` su `placeholder` (kraunama), `error` (nepavyko) ir mygtuku „Bandyti dar kartą“ (`key(attempt)`) |
-| **Publikavimas** | `docs/PUBLIKAVIMAS.md` | žingsniai Play Console; ikona `drawable/ic_launcher`, grafika `docs/play/` |
+**Viena piešimo funkcija.** `drawEdits()` naudojama ir ekrane (`Canvas`), ir išsaugant (`CanvasDrawScope` ant `ImageBitmap`).
 
-### 2 etapo klausimai
+**Undo / redo.** Kiekvienas pakeitimas – nauja `EditorState`. `commit()` deda seną būseną į `past`. `undo()` paima paskutinę iš `past`, o dabartinę deda į `future`; `redo()` – atvirkščiai. Kol pirštas tempia, keičiama tik `present` (`replace`), o pabaigoje visas tempimas tampa vienu žingsniu (`commitFrom`).
 
-**Kaip išsaugomi duomenys?**
-`SharedPreferences` – paprasta „raktas → reikšmė“ saugykla telefone. Sąrašą paverčiame JSON tekstu (`JSONArray`) ir įrašome raktu `"cv"` arba `"portfolio"`. Paleidus programėlę `CardViewModel` juos nuskaito (`loadCv`). Nuotrauka saugoma failu `filesDir/nuotrauka.jpg`.
+## Tikėtini klausimai
 
-**Kodėl `AndroidViewModel`, o ne `ViewModel`?**
-`SharedPreferences` ir failams reikia `Context` – `AndroidViewModel` jį turi (`application`).
+**Kuo skiriasi CameraX nuo kameros programos kvietimo?**
+Su CameraX kamera valdoma mūsų programėlėje: patys rodome vaizdą (`Preview` → `PreviewView`) ir patys darome nuotrauką (`ImageCapture`). Kviečiant kitą programą (`ACTION_IMAGE_CAPTURE`) fotografuotų ji.
 
-**Kaip veikia laiško siuntimas?**
-`Intent(Intent.ACTION_SENDTO)` su `mailto:` – Android atidaro el. pašto programėlę su užpildytu gavėju (`EXTRA_EMAIL`), tema (`EXTRA_SUBJECT`) ir tekstu (`EXTRA_TEXT`). Jei pašto programėlės nėra – `ActivityNotFoundException` → rodome `Toast`.
+**Kas yra „use case“ CameraX?**
+Ką darome su kamera: `Preview` – rodome vaizdą, `ImageCapture` – fotografuojame. Jie prijungiami `bindToLifecycle()`, todėl kamera pati išsijungia, kai programėlė paslepiama.
 
-**Kaip veikia dvi kalbos?**
-Visi tekstai yra `strings.xml`. Android pats pasirenka `values-en/` (anglų) arba `values/` (lietuvių, numatytoji). Kode tekstas gaunamas `stringResource(R.string.pavadinimas)`. Perjungiklis kviečia `AppCompatDelegate.setApplicationLocales(...)` – ekranas persikrauna su kita kalba, pasirinkimas išsaugomas (`AppLocalesMetadataHolderService` manifeste).
+**Kodėl nuotrauka pasukama ir apverčiama?**
+Kameros jutiklis pasuktas – `rotationDegrees` pasako kiek. Priekinė kamera ekrane rodo veidrodinį vaizdą, todėl nuotrauką apverčiame, kad atrodytų taip pat (`prepareCaptured`).
 
-**Kaip iškviečiama kamera?**
-`ActivityResultContracts.TakePicturePreview()` – atidaro telefono kameros programėlę ir grąžina `Bitmap`. Leidimo `CAMERA` nereikia, nes fotografuoja kita programėlė.
+**Kaip veikia piešimas pirštu?**
+`detectDragGestures`: `onDragStart` pradeda naują `Stroke`, `onDrag` prideda taškus, `drawPath` juos sujungia linija.
 
-**Kaip kraunamos nuotraukos iš interneto?**
-Biblioteka **Coil**: `AsyncImage(model = url, placeholder = ..., error = ...)`. Kol siunčiama – rodomas `vaizdas_kraunamas`, jei nepavyko – `vaizdas_klaida` ir mygtukas „Bandyti dar kartą“, kuris padidina `attempt`; `key(attempt)` priverčia `AsyncImage` siųsti iš naujo. Manifeste – leidimas `INTERNET`.
+**Kaip objektas nuspalvinamas?**
+Paveiksliukai balti; `ColorFilter.tint(spalva, BlendMode.Modulate)` padaugina baltą iš pasirinktos spalvos.
 
-**Kaip programėlė prisitaiko prie ekrano?**
-`BoxWithConstraints` duoda `maxWidth`. Jei ≥ 600dp (planšetė, gulsčias telefonas) – kortelė kairėje, turinys dešinėje; kitaip – viskas stulpelyje su slinkimu.
+**Kaip veikia sepija / juodai balta?**
+`ColorMatrix` – kiekvienas pikselis perskaičiuojamas: juodai balta – `setSaturation(0)`, sepija – rudo atspalvio matrica.
+
+**Kaip veikia ryškinimas?**
+3×3 branduolys: pikselis × 5 minus keturi kaimynai. Kraštai tampa ryškesni (`sharpenPixels`).
+
+**Kaip nuotrauka siunčiama el. paštu?**
+`stampAuthor` uždeda vardą, pavardę ir grupę; failas įrašomas į `cache/siuntimui`; `FileProvider` duoda `content://` nuorodą; `Intent.ACTION_SEND` su `EXTRA_STREAM` atidaro pašto programą su priedu.
+
+**Kam reikalingas FileProvider?**
+Kitos programos negali skaityti mūsų privačių failų. FileProvider suteikia laikiną leidimą (`FLAG_GRANT_READ_URI_PERMISSION`) konkrečiam failui.
+
+**Kur išsaugoma nuotrauka?**
+Galerijoje, aplanke `Pictures/FotoRedaktorius` per `MediaStore`. Nuoroda (`Uri`) įrašoma į istoriją.
+
+**Kaip saugoma istorija?**
+`SharedPreferences`, JSON tekstu: nuoroda, laikas, ar ★. Miniatiūros rodomos per Coil (`AsyncImage`).
 
 ## Unit testai
 
-Paleisti: Android Studio → dešiniu pelės mygtuku ant `LogicTest.kt` → **Run 'LogicTest'**
-(arba terminale `./gradlew testDebugUnitTest`). Iš viso 30 testų.
-
-| Ką tikrina | Testai |
-| --- | --- |
-| Tuščias pavadinimas | `emptyNameIsRejected`, `blankNameIsRejected` |
-| Per ilgas pavadinimas (ribos 40 / 41) | `nameAtMaxLengthIsAccepted`, `nameOverMaxLengthIsRejected` |
-| Dalyba iš nulio | `divisionByZeroReturnsZero`, `progressOfEmptyListIsZero`, `budgetWithZeroNightsHasZeroPerDay` |
-| Kablelis | `commaIsAcceptedAsDecimalSeparator`, `formattingUsesComma` |
-| Neigiami ir ne skaičiai | `negativeAmountIsRejected`, `nonNumericAmountIsRejected` |
-| Biudžeto formulė | `budgetFormulaWithoutReserve`, `budgetFormulaWithReserveAddsTenPercent` |
-| El. paštas, URL, kontakto forma (2 etapas) | `validEmailIsAccepted`, `invalidEmailIsRejected`, `urlMustStartWithHttp`, `contactFormNeedsAllFields` |
-
-## Tikėtini klausimai ir atsakymai
-
-**Kas yra Jetpack Compose?**
-Būdas kurti Android UI Kotlin kodu, be XML. Ekranas aprašomas funkcijomis su `@Composable`. Kai pasikeičia duomenys (būsena), Compose pats perpiešia tik tą dalį, kuri pasikeitė.
-
-**Kas yra būsena (state)?**
-Reikšmė, kurią stebi Compose: `mutableStateOf(...)`, `mutableStateListOf(...)`. Ją pakeitus, ekranas atsinaujina automatiškai.
-
-**Kuo skiriasi `remember` ir `rememberSaveable`?**
-`remember` prisimena reikšmę, kol ekranas rodomas. `rememberSaveable` – išlieka ir pasukus telefoną. Pvz. dialogo laukai naudoja `rememberSaveable`, kad pasukus ekraną tekstas neišsitrintų.
-
-**Kam reikalingas ViewModel?**
-Jis laiko duomenis atskirai nuo ekrano ir išgyvena ekrano pasukimą. Visi trys ekranai naudoja tą patį `PlannerViewModel`, todėl duomenys išlieka pereinant tarp ekranų.
-
-**Kodėl logika atskirta į `Logic.kt`?**
-Funkcijos ten neturi jokio UI – gauna reikšmes, grąžina rezultatą. Todėl jas galima patikrinti unit testais nepaleidžiant programėlės.
-
-**Kaip veikia navigacija?**
-`NavHost` turi tris maršrutus (`"plan"`, `"gear"`, `"budget"`). Paspaudus juostos punktą kviečiama `navController.navigate(route)`.
-
-**Kaip programėlė prisitaiko prie planšetės?**
-`MainActivity` apskaičiuoja `WindowSizeClass`. Jei plotis ne `Compact` (planšetė, gulsčias ekranas), rodoma `NavigationRail` šone vietoj apatinės juostos. Tinkleliai naudoja `GridCells.Adaptive`, todėl stulpelių skaičius priklauso nuo pločio.
-
-**Kaip skaičiuojamas biudžetas?**
-`skrydis + naktys × (viešbutis + dienos išlaidos + transportas per dieną)`, prie to pridedama 10 %, jei įjungtas rezervas. Vidurkis per dieną = suma / naktys; jei naktų 0 – rodoma 0 (`safeDivide`).
-
-**Kas nutinka įvedus „abc“ arba „-5“?**
-`parseAmount` grąžina `null`, `calculate()` pažymi tą lauką klaida (`budgetErrors`), laukas tampa raudonas, rezultatas nerodomas.
-
-**Kas yra `data class` ir `copy`?**
-Klasė duomenims laikyti. `place.copy(done = true)` sukuria naują objektą su pakeistu vienu lauku – taip keičiame vietos būseną sąraše.
-
-**Kas yra `enum class`?**
-Fiksuotas reikšmių sąrašas, pvz. `Transport` turi tris variantus, kiekvienas su pavadinimu ir kaina per dieną.
-
-**Kaip veikia „Atšaukti“ po šalinimo?**
-`removePlace` grąžina pašalintą vietą ir jos poziciją. Jei Snackbar mygtukas paspaustas (`SnackbarResult.ActionPerformed`), kviečiama `restorePlace`, kuri grąžina vietą į tą pačią poziciją.
+`EditorLogicTest.kt` – 9 testai: undo / redo, tempimas kaip vienas žingsnis, ryškinimas, elemento suradimas po pirštu.
 
 ## Ekrano nuotraukos
 
-| Planas | Nauja vieta | Įranga | Biudžetas |
+| Peržiūra | Redaktorius | Po dviejų „undo“ | Siunčiama el. paštu |
 | --- | --- | --- | --- |
-| ![Planas](ekranai/1_planas.png) | ![Nauja vieta](ekranai/2_nauja_vieta.png) | ![Įranga](ekranai/3_iranga.png) | ![Biudžetas](ekranai/4_biudzetas.png) |
-
-| Kortelė (CV) | Kontakto forma | Kalbos meniu | Anglų kalba |
-| --- | --- | --- | --- |
-| ![CV](ekranai/5_kortele_cv.png) | ![Kontaktas](ekranai/6_kontaktas.png) | ![Meniu](ekranai/7_kalbos_meniu.png) | ![English](ekranai/8_english.png) |
-
-![Planšetė](ekranai/9_plansete_kortele.png)
+| ![](ekranai/1_perziura.png) | ![](ekranai/2_redaktorius.png) | ![](ekranai/4_po_undo.png) | ![](ekranai/3_siunciama.jpg) |
