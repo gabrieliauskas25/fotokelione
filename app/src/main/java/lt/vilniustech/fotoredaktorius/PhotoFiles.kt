@@ -6,11 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
@@ -26,7 +24,6 @@ import kotlin.math.max
  *  saveToGallery()    – IŠSAUGO nuotrauką į telefono galeriją (MediaStore)
  *  stampAuthor()      – UŽDEDA vardą, pavardę, grupę ant nuotraukos apačios
  *  sendByEmail()      – SIUNČIA nuotrauką el. paštu (Intent.ACTION_SEND)
- *  loadFromUri()      – atidaro nuotrauką iš galerijos (istorijai)
  * ============================================================================
  */
 
@@ -59,7 +56,7 @@ fun prepareCaptured(source: Bitmap, rotationDegrees: Int, mirror: Boolean): Bitm
  * MediaStore – Android „nuotraukų katalogas“, iš kurio nuotraukas mato galerija.
  * Grąžina nuorodą (Uri) į išsaugotą failą arba null, jei nepavyko.
  */
-fun saveToGallery(context: Context, bitmap: Bitmap): Uri? {
+fun saveToGallery(context: Context, bitmap: Bitmap): android.net.Uri? {
     val resolver = context.contentResolver
     val values = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, "FotoRedaktorius_${System.currentTimeMillis()}.jpg")
@@ -126,15 +123,4 @@ fun sendByEmail(context: Context, edited: Bitmap) {
     } catch (e: ActivityNotFoundException) {
         Toast.makeText(context, "Nerasta el. pašto programa", Toast.LENGTH_SHORT).show()
     }
-}
-
-/** Atidaro nuotrauką iš galerijos (pvz. iš istorijos) ir ją sumažina. */
-fun loadFromUri(context: Context, uri: Uri): Bitmap? = try {
-    val source = ImageDecoder.createSource(context.contentResolver, uri)
-    val bitmap = ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
-        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE // kad galėtume skaityti pikselius
-    }
-    prepareCaptured(bitmap, rotationDegrees = 0, mirror = false)
-} catch (e: Exception) {
-    null
 }

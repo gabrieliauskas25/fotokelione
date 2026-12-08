@@ -4,6 +4,8 @@
     <!-- Kamera: leidimą vartotojas patvirtina paleidęs programėlę -->
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Internetas – nuotraukos siuntimui į Gemini AI -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="true"

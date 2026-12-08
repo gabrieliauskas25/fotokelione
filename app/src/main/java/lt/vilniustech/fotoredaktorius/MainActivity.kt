@@ -14,7 +14,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import lt.vilniustech.fotoredaktorius.camera.CameraScreen
 import lt.vilniustech.fotoredaktorius.camera.ReviewScreen
 import lt.vilniustech.fotoredaktorius.editor.EditorScreen
-import lt.vilniustech.fotoredaktorius.history.HistoryScreen
 
 /*
  * ============================================================================
@@ -24,7 +23,6 @@ import lt.vilniustech.fotoredaktorius.history.HistoryScreen
  *    CAMERA  → kamera              (CameraScreen)
  *    REVIEW  → nuotraukos peržiūra (ReviewScreen)
  *    EDITOR  → redaktorius         (EditorScreen)
- *    HISTORY → istorija            (HistoryScreen)
  * ============================================================================
  */
 class MainActivity : ComponentActivity() {
@@ -55,9 +53,8 @@ fun App(vm: PhotoViewModel = viewModel()) {
     BackHandler(enabled = vm.screen != Screen.CAMERA) { vm.backToCamera() }
 
     when (vm.screen) {
-        Screen.CAMERA -> CameraScreen(onCaptured = vm::onCaptured, onOpenHistory = vm::openHistory)
+        Screen.CAMERA -> CameraScreen(onCaptured = vm::onCaptured)
         Screen.REVIEW -> vm.photo?.let { ReviewScreen(it, onRetake = vm::backToCamera, onConfirm = vm::confirmPhoto) }
         Screen.EDITOR -> EditorScreen(vm)
-        Screen.HISTORY -> HistoryScreen(vm, onBack = vm::backToCamera)
     }
 }

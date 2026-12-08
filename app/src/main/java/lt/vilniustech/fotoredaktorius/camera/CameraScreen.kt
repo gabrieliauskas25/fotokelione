@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
@@ -77,7 +76,7 @@ import lt.vilniustech.fotoredaktorius.prepareCaptured
  */
 
 @Composable
-fun CameraScreen(onCaptured: (Bitmap) -> Unit, onOpenHistory: () -> Unit) {
+fun CameraScreen(onCaptured: (Bitmap) -> Unit) {
     val context = LocalContext.current
 
     // ---------- 1. LEIDIMAS NAUDOTI KAMERĄ ----------
@@ -104,17 +103,15 @@ fun CameraScreen(onCaptured: (Bitmap) -> Unit, onOpenHistory: () -> Unit) {
             Text("Programėlei reikia leidimo naudoti kamerą", textAlign = TextAlign.Center)
             Spacer(Modifier.height(16.dp))
             Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) { Text("Leisti") }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onOpenHistory) { Text("Nuotraukų istorija") }
         }
         return
     }
 
-    CameraPreview(onCaptured, onOpenHistory)
+    CameraPreview(onCaptured)
 }
 
 @Composable
-private fun CameraPreview(onCaptured: (Bitmap) -> Unit, onOpenHistory: () -> Unit) {
+private fun CameraPreview(onCaptured: (Bitmap) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var useFrontCamera by rememberSaveable { mutableStateOf(true) } // selfie – priekinė kamera
@@ -152,22 +149,6 @@ private fun CameraPreview(onCaptured: (Bitmap) -> Unit, onOpenHistory: () -> Uni
     ) {
         // AndroidView – Compose ekrane parodo seną Android View (PreviewView)
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-
-        // Viršuje – istorijos mygtukas
-        Row(
-            horizontalArrangement = Arrangement.End,
-            modifier = Modifier
-                .fillMaxWidth()
-                .safeDrawingPadding()
-                .padding(12.dp),
-        ) {
-            FilledIconButton(
-                onClick = onOpenHistory,
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Black.copy(alpha = 0.5f)),
-            ) {
-                Icon(Icons.Filled.PhotoLibrary, contentDescription = "Nuotraukų istorija", tint = Color.White)
-            }
-        }
 
         // Apačioje – fotografavimo ir kameros keitimo mygtukai
         Row(

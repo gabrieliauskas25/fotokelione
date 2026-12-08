@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Gemini API raktas imamas iš local.properties (šis failas NEĮKELIAMAS į GitHub):
+//   GEMINI_API_KEY=jūsų_raktas
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 
 android {
@@ -14,6 +22,9 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+
+        // BuildConfig.GEMINI_API_KEY – raktas pasiekiamas kode
+        buildConfigField("String", "GEMINI_API_KEY", "\"${localProperties.getProperty("GEMINI_API_KEY", "")}\"")
     }
 
     buildTypes {
@@ -30,6 +41,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -54,8 +66,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
 
-    // Coil – nuotraukų istorijos miniatiūros
-    implementation("io.coil-kt:coil-compose:2.7.0")
+    // OkHttp – HTTP užklausos į Gemini AI
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303") // tikras JSON unit testams (Android'o JSON testuose neveikia)
 }
