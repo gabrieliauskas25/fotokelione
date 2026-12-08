@@ -1,4 +1,3 @@
 <resources>
-    <!-- AppCompat tema reikalinga kalbos perjungimui (AppCompatDelegate.setApplicationLocales) -->
-    <style name="Theme.FotoKelione" parent="Theme.AppCompat.Light.NoActionBar" />
+    <style name="Theme.FotoRedaktorius" parent="android:Theme.Material.NoActionBar" />
 </resources>
