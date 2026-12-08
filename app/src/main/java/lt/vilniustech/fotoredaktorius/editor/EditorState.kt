@@ -14,7 +14,6 @@ import lt.vilniustech.fotoredaktorius.R
  *  (pilno dydžio) – žr. Drawing.kt.
  *
  *  EditorState – „nuotrauka su visais pakeitimais“ viename objekte.
- *  EditHistory  – UNDO / REDO: praeities ir ateities būsenų sąrašai.
  * ============================================================================
  */
 
@@ -99,40 +98,4 @@ fun hitTest(state: EditorState, point: Offset, stickerRatio: (StickerType) -> Fl
     }
     state.frame?.let { if (it.rect.contains(point)) return Selection(ItemKind.FRAME) }
     return null
-}
-
-// ---------------------------------------------------------------------------
-// UNDO / REDO
-// ---------------------------------------------------------------------------
-
-/**
- * Redagavimo istorija.
- *  past    – ankstesnės būsenos (UNDO grąžina paskutinę iš jų)
- *  present – dabartinė būsena (ji rodoma ekrane)
- *  future  – atšauktos būsenos (REDO jas grąžina)
- */
-data class EditHistory(
-    val past: List<EditorState> = emptyList(),
-    val present: EditorState = EditorState(),
-    val future: List<EditorState> = emptyList(),
-) {
-    val canUndo: Boolean get() = past.isNotEmpty()
-    val canRedo: Boolean get() = future.isNotEmpty()
-
-    /** Naujas žingsnis: dabartinė būsena nukeliauja į praeitį, ateitis išvaloma. */
-    fun commit(newState: EditorState): EditHistory =
-        if (newState == present) this else EditHistory(past + present, newState, emptyList())
-
-    /** Pakeičia būseną NEKURIANT žingsnio (pvz. kol pirštas dar tempia). */
-    fun replace(newState: EditorState): EditHistory = copy(present = newState)
-
-    /** Užbaigia tempimą: visas tempimas tampa VIENU undo žingsniu. */
-    fun commitFrom(startState: EditorState): EditHistory =
-        if (startState == present) this else EditHistory(past + startState, present, emptyList())
-
-    fun undo(): EditHistory =
-        if (!canUndo) this else EditHistory(past.dropLast(1), past.last(), listOf(present) + future)
-
-    fun redo(): EditHistory =
-        if (!canRedo) this else EditHistory(past + present, future.first(), future.drop(1))
 }

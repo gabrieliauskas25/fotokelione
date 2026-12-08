@@ -22,8 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CropFree
 import androidx.compose.material.icons.filled.Delete
@@ -35,6 +34,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,11 +78,12 @@ import kotlin.math.min
  * ============================================================================
  *  EditorScreen.kt – REDAKTORIUS
  * ============================================================================
- *  Viršuje: atgal, UNDO, REDO, IŠSAUGOTI, SIŲSTI EL. PAŠTU.
+ *  Viršuje: atgal, IŠSAUGOTI, SIŲSTI EL. PAŠTU.
  *  Viduryje: PhotoCanvas – nuotrauka su pakeitimais; čia piešiama pirštu
  *            ir tempiami elementai (pointerInput).
  *  Apačioje: ToolPanel – įrankiai (piešti, perkelti, objektas, tekstas,
- *            rėmelis, filtras), spalvų paletė, storio ir dydžio slankikliai.
+ *            rėmelis, filtras, AI), spalvų paletė, storio ir dydžio slankikliai.
+ *  AiDialog – nurodymas Gemini AI (pvz. „uždėk raudoną nosį“).
  * ============================================================================
  */
 
@@ -95,6 +96,7 @@ fun EditorScreen(vm: PhotoViewModel) {
     val stickers = remember { Stickers.load(context) }      // objektų paveiksliukai
     val textMeasurer = rememberTextMeasurer()               // reikalingas tekstui piešti
     var showTextDialog by rememberSaveable { mutableStateOf(false) }
+    var showAiDialog by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -106,12 +108,6 @@ fun EditorScreen(vm: PhotoViewModel) {
                     }
                 },
                 actions = {
-                    IconButton(onClick = vm::undo, enabled = vm.edits.canUndo) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Atšaukti")
-                    }
-                    IconButton(onClick = vm::redo, enabled = vm.edits.canRedo) {
-                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Grąžinti")
-                    }
                     IconButton(onClick = vm::save) {
                         Icon(Icons.Filled.Save, contentDescription = "Išsaugoti")
                     }
@@ -128,8 +124,18 @@ fun EditorScreen(vm: PhotoViewModel) {
                 .padding(padding),
         ) {
             PhotoCanvas(vm, image, stickers, textMeasurer, Modifier.weight(1f).fillMaxWidth())
-            ToolPanel(vm, onAddText = { showTextDialog = true })
+            ToolPanel(vm, onAddText = { showTextDialog = true }, onAi = { showAiDialog = true })
         }
+    }
+
+    if (showAiDialog) {
+        AiDialog(
+            onDismiss = { showAiDialog = false },
+            onSend = {
+                vm.editWithAi(it)
+                showAiDialog = false
+            },
+        )
     }
 
     if (showTextDialog) {
@@ -198,6 +204,20 @@ private fun PhotoCanvas(
             }
         }
 
+        // Kol laukiame AI – permatomas sluoksnis su sukučiu
+        if (vm.aiBusy) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.6f)),
+            ) {
+                CircularProgressIndicator()
+                Text("AI redaguoja nuotrauką…", color = Color.White, modifier = Modifier.padding(top = 12.dp))
+            }
+        }
+
         // Užuomina, ką daryti
         Text(
             if (vm.tool == Tool.DRAW) "Vedžiokite pirštu – piešiama" else "Paspauskite ir tempkite elementą",
@@ -214,7 +234,7 @@ private fun PhotoCanvas(
 
 /** Įrankių juosta apačioje. */
 @Composable
-private fun ToolPanel(vm: PhotoViewModel, onAddText: () -> Unit) {
+private fun ToolPanel(vm: PhotoViewModel, onAddText: () -> Unit, onAi: () -> Unit) {
     var stickerMenu by remember { mutableStateOf(false) }
     var filterMenu by remember { mutableStateOf(false) }
 
@@ -282,6 +302,13 @@ private fun ToolPanel(vm: PhotoViewModel, onAddText: () -> Unit) {
                     }
                 }
             }
+            // AI REDAGAVIMAS
+            AssistChip(
+                onClick = onAi,
+                enabled = !vm.aiBusy,
+                label = { Text("AI") },
+                leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
+            )
             if (vm.selection != null) {
                 AssistChip(
                     onClick = vm::deleteSelected,
@@ -315,21 +342,13 @@ private fun ToolPanel(vm: PhotoViewModel, onAddText: () -> Unit) {
         LabeledSlider(
             label = "Storis",
             value = vm.lineWidthFraction,
-            onChange = {
-                vm.startSliderChange()
-                vm.setLineWidthFraction(it)
-            },
-            onFinished = vm::endSliderChange,
+            onChange = vm::setLineWidthFraction,
         )
         LabeledSlider(
             label = "Dydis",
             value = vm.sizeFraction,
             enabled = vm.selection != null, // dydis keičiamas tik pažymėtam elementui
-            onChange = {
-                vm.startSliderChange()
-                vm.setSizeFraction(it)
-            },
-            onFinished = vm::endSliderChange,
+            onChange = vm::setSizeFraction,
         )
     }
 }
@@ -339,7 +358,6 @@ private fun LabeledSlider(
     label: String,
     value: Float,
     onChange: (Float) -> Unit,
-    onFinished: () -> Unit,
     enabled: Boolean = true,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -347,7 +365,6 @@ private fun LabeledSlider(
         Slider(
             value = value,
             onValueChange = onChange,
-            onValueChangeFinished = onFinished,
             enabled = enabled,
             modifier = Modifier.weight(1f),
         )
@@ -365,6 +382,54 @@ private fun TextDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
             OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true)
         },
         confirmButton = { TextButton(onClick = { onAdd(text) }) { Text("Pridėti") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Atšaukti") } },
+    )
+}
+
+/** Paruošti AI nurodymai (užduoties variantai). Paspaudus – įrašomi į lauką. */
+private val AI_PRESETS = listOf(
+    "Raudona nosis" to "Add a funny red clown nose to the person's face. Keep everything else unchanged.",
+    "Akiniai" to "Put stylish black sunglasses on the person's face. Keep everything else unchanged.",
+    "Suliet veidą" to "Blur the person's face strongly to anonymize it. Keep everything else unchanged.",
+    "Knyga rankoje" to "Put an open book in the person's hand. Keep everything else unchanged.",
+    "Švarkas" to "Dress the person in an elegant dark blazer. Keep everything else unchanged.",
+)
+
+/** Dialogas AI redagavimui: pasirinkti paruoštą nurodymą arba parašyti savo. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun AiDialog(onDismiss: () -> Unit, onSend: (String) -> Unit) {
+    var instruction by rememberSaveable { mutableStateOf(AI_PRESETS.first().second) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null) },
+        title = { Text("Redaguoti su AI") },
+        text = {
+            Column {
+                Text("Pasirinkite arba parašykite, kaip pakeisti nuotrauką:", style = MaterialTheme.typography.bodyMedium)
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                ) {
+                    AI_PRESETS.forEach { (label, prompt) ->
+                        FilterChip(
+                            selected = instruction == prompt,
+                            onClick = { instruction = prompt },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = instruction,
+                    onValueChange = { instruction = it },
+                    label = { Text("Nurodymas AI") },
+                    minLines = 3,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSend(instruction) }, enabled = instruction.isNotBlank()) { Text("Siųsti") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Atšaukti") } },
     )
 }

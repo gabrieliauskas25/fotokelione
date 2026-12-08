@@ -4,23 +4,21 @@
 
 ```
 app/src/main/java/lt/vilniustech/fotoredaktorius/
-├── MainActivity.kt          ← pradžia; App() rodo vieną iš 4 ekranų
-├── PhotoViewModel.kt        ← visa būsena ir veiksmai (ekranai, redaktorius, istorija)
+├── MainActivity.kt          ← pradžia; App() rodo vieną iš 3 ekranų
+├── PhotoViewModel.kt        ← visa būsena ir veiksmai (ekranai, redaktorius, AI)
 ├── PhotoFiles.kt            ← išsaugojimas galerijoje, siuntimas el. paštu, vardo užrašas
+├── ai/GeminiClient.kt       ← nuotraukos redagavimas su Gemini AI (HTTP + JSON)
 ├── camera/CameraScreen.kt   ← kamera (CameraX) ir peržiūra (ReviewScreen)
 ├── editor/
-│   ├── EditorState.kt       ← kas uždėta ant nuotraukos + UNDO/REDO (EditHistory)
+│   ├── EditorState.kt       ← kas uždėta ant nuotraukos
 │   ├── Drawing.kt           ← kaip viskas nupiešiama (ekrane ir išsaugant)
 │   ├── Filters.kt           ← filtrai: juodai balta, sepija, ryškinimas
-│   └── EditorScreen.kt      ← redaktoriaus ekranas ir įrankiai
-└── history/
-    ├── PhotoHistory.kt      ← istorijos saugojimas (SharedPreferences, JSON)
-    └── HistoryScreen.kt     ← istorijos ekranas su ★
+│   └── EditorScreen.kt      ← redaktoriaus ekranas, įrankiai ir AI dialogas
 res/drawable-nodpi/          ← objektų paveiksliukai: akiniai, triusio_ausys, karuna, usai
 res/xml/file_paths.xml       ← FileProvider aplankas siuntimui
 ```
 
-**Ekranų tvarka:** `CAMERA → REVIEW → EDITOR` (+ `HISTORY`). Kuris rodomas – `vm.screen` (`PhotoViewModel`).
+**Ekranų tvarka:** `CAMERA → REVIEW → EDITOR`. Kuris rodomas – `vm.screen` (`PhotoViewModel`).
 
 ## Reikalavimai → kodas
 
@@ -38,8 +36,8 @@ res/xml/file_paths.xml       ← FileProvider aplankas siuntimui
 | Spalva ir storis | Paletė `PALETTE` → `vm.chooseColor()`; slankiklis „Storis“ → `setLineWidthFraction()` |
 | Filtrai: sepija, juodai balta, sharpen | `Filters.kt` → `applyFilter()` (`ColorMatrix`, `sharpenPixels`) |
 | Išsaugoti pakeitimus į failą | `vm.save()` → `renderEdits()` → `saveToGallery()` (MediaStore) |
-| **(+1) Undo / redo** | `EditHistory` (`EditorState.kt`): `past`, `present`, `future` |
-| **(+1) Istorija su ★** | `PhotoHistory.kt`, `HistoryScreen.kt`, `vm.toggleFavorite()` |
+| **(+2) Redagavimas su Gemini AI** | `GeminiClient.kt` → `editPhoto()`; mygtukas „AI“ ir `AiDialog` (`EditorScreen.kt`); `vm.editWithAi()` |
+| API raktas | `local.properties` → `GEMINI_API_KEY` → `BuildConfig.GEMINI_API_KEY` (`app/build.gradle.kts`) |
 
 ## Svarbiausios idėjos
 
@@ -47,7 +45,13 @@ res/xml/file_paths.xml       ← FileProvider aplankas siuntimui
 
 **Viena piešimo funkcija.** `drawEdits()` naudojama ir ekrane (`Canvas`), ir išsaugant (`CanvasDrawScope` ant `ImageBitmap`).
 
-**Undo / redo.** Kiekvienas pakeitimas – nauja `EditorState`. `commit()` deda seną būseną į `past`. `undo()` paima paskutinę iš `past`, o dabartinę deda į `future`; `redo()` – atvirkščiai. Kol pirštas tempia, keičiama tik `present` (`replace`), o pabaigoje visas tempimas tampa vienu žingsniu (`commitFrom`).
+**AI redagavimas – 4 žingsniai** (`GeminiClient.editPhoto`):
+1. Nuotrauka → JPEG → **Base64** tekstas.
+2. **JSON** užklausa: `contents → parts → [ {text: nurodymas}, {inline_data: {mime_type, data: nuotrauka}} ]`.
+3. **OkHttp** siunčia `POST` į `generativelanguage.googleapis.com/.../gemini-2.5-flash-image:generateContent`, raktas – antraštėje `x-goog-api-key`.
+4. Atsakyme `candidates[0].content.parts[]` randame `inlineData.data` (Base64) → `BitmapFactory` → nauja nuotrauka redaktoriuje.
+
+Visa tai vyksta **fone** (`viewModelScope.launch` + `Dispatchers.IO`), kol ekrane sukasi `CircularProgressIndicator`.
 
 ## Tikėtini klausimai
 
@@ -79,17 +83,29 @@ Paveiksliukai balti; `ColorFilter.tint(spalva, BlendMode.Modulate)` padaugina ba
 Kitos programos negali skaityti mūsų privačių failų. FileProvider suteikia laikiną leidimą (`FLAG_GRANT_READ_URI_PERMISSION`) konkrečiam failui.
 
 **Kur išsaugoma nuotrauka?**
-Galerijoje, aplanke `Pictures/FotoRedaktorius` per `MediaStore`. Nuoroda (`Uri`) įrašoma į istoriją.
+Galerijoje, aplanke `Pictures/FotoRedaktorius` per `MediaStore`.
 
-**Kaip saugoma istorija?**
-`SharedPreferences`, JSON tekstu: nuoroda, laikas, ar ★. Miniatiūros rodomos per Coil (`AsyncImage`).
+**Kaip veikia AI redagavimas?**
+Nuotrauką ir tekstinį nurodymą siunčiu į Gemini API per HTTP (OkHttp). Nuotrauka siunčiama Base64 tekstu JSON užklausoje. Gemini grąžina naują nuotrauką taip pat Base64 tekstu – ją atkoduoju ir parodau redaktoriuje.
+
+**Kas yra Base64?**
+Būdas paversti baitus (nuotrauką) paprastu tekstu, kad juos būtų galima įdėti į JSON.
+
+**Kodėl korutina (`viewModelScope.launch`)?**
+AI atsako per kelias ar keliolika sekundžių. Jei lauktume pagrindinėje gijoje, ekranas užstrigtų. Korutina laukia fone (`Dispatchers.IO`).
+
+**Kur laikomas API raktas ir kodėl ne kode?**
+Faile `local.properties`, kuris neįkeliamas į GitHub. Gradle jį įdeda į `BuildConfig.GEMINI_API_KEY`. Jei raktas būtų kode, jį pamatytų visi GitHub'e.
+
+**Kas nutinka, jei AI nepavyksta?**
+`try / catch` pagauna klaidą ir parodo `Toast` su priežastimi (pvz. neteisingas raktas – tekstas iš atsakymo `error.message`).
 
 ## Unit testai
 
-`EditorLogicTest.kt` – 9 testai: undo / redo, tempimas kaip vienas žingsnis, ryškinimas, elemento suradimas po pirštu.
+`EditorLogicTest.kt` – 7 testai: ryškinimas, elemento suradimas po pirštu, Gemini užklausos JSON, nuotraukos ir klaidos radimas atsakyme.
 
 ## Ekrano nuotraukos
 
-| Peržiūra | Redaktorius | Po dviejų „undo“ | Siunčiama el. paštu |
-| --- | --- | --- | --- |
-| ![](ekranai/1_perziura.png) | ![](ekranai/2_redaktorius.png) | ![](ekranai/4_po_undo.png) | ![](ekranai/3_siunciama.jpg) |
+| Peržiūra | Redaktorius | Siunčiama el. paštu |
+| --- | --- | --- |
+| ![](ekranai/1_perziura.png) | ![](ekranai/2_redaktorius.png) | ![](ekranai/3_siunciama.jpg) |
