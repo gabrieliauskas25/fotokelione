@@ -2,6 +2,7 @@ package lt.vilniustech.fotoredaktorius
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import lt.vilniustech.fotoredaktorius.ai.buildRequestJson
 import lt.vilniustech.fotoredaktorius.ai.errorMessage
 import lt.vilniustech.fotoredaktorius.ai.extractImageBase64
 import lt.vilniustech.fotoredaktorius.editor.EditorState
@@ -13,12 +14,13 @@ import lt.vilniustech.fotoredaktorius.editor.StickerType
 import lt.vilniustech.fotoredaktorius.editor.TextItem
 import lt.vilniustech.fotoredaktorius.editor.hitTest
 import lt.vilniustech.fotoredaktorius.editor.sharpenPixels
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Logikos testai: ryškinimas, elemento suradimas po pirštu, AI atsakymo JSON. */
+/** Logikos testai: ryškinimas, elemento suradimas po pirštu, Gemini JSON. */
 class EditorLogicTest {
 
     @Test
@@ -53,21 +55,35 @@ class EditorLogicTest {
     }
 
     @Test
-    fun imageIsReadFromCloudflareResponse() {
-        val response = """{"result":{"image":"iVBORw0K"},"success":true,"errors":[],"messages":[]}"""
+    fun requestContainsInstructionAndPhoto() {
+        val json = JSONObject(buildRequestJson("Uždėk akinius", "QUJD"))
+        val parts = json.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+        assertEquals("Uždėk akinius", parts.getJSONObject(0).getString("text"))
+        val image = parts.getJSONObject(1).getJSONObject("inline_data")
+        assertEquals("image/jpeg", image.getString("mime_type"))
+        assertEquals("QUJD", image.getString("data"))
+    }
+
+    @Test
+    fun imageIsFoundAfterTextPart() {
+        val response = """
+            {"candidates":[{"content":{"parts":[
+                {"text":"Štai paredaguota nuotrauka"},
+                {"inlineData":{"mimeType":"image/png","data":"iVBORw0K"}}
+            ]}}]}
+        """
         assertEquals("iVBORw0K", extractImageBase64(response))
     }
 
     @Test
-    fun noImageInResponse() {
-        assertNull(extractImageBase64("""{"result":{},"success":true}"""))
-        assertNull(extractImageBase64("ne JSON"))
+    fun noImageWhenAiAnswersOnlyText() {
+        val response = """{"candidates":[{"content":{"parts":[{"text":"Negaliu"}]}}]}"""
+        assertNull(extractImageBase64(response))
     }
 
     @Test
     fun errorMessageIsRead() {
-        val response = """{"success":false,"errors":[{"code":10000,"message":"Authentication error"}]}"""
-        assertEquals("Authentication error", errorMessage(response))
+        assertEquals("API key not valid", errorMessage("""{"error":{"code":400,"message":"API key not valid"}}"""))
         assertNull(errorMessage("ne JSON"))
     }
 }
