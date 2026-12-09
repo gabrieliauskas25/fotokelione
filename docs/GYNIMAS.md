@@ -97,6 +97,9 @@ AI atsako per kelias ar keliolika sekundžių. Jei lauktume pagrindinėje gijoje
 **Kur laikomas API raktas ir kodėl ne kode?**
 Faile `local.properties`, kuris neįkeliamas į GitHub. Gradle jį įdeda į `BuildConfig.GEMINI_API_KEY`. Jei raktas būtų kode, jį pamatytų visi GitHub'e.
 
+**Kodėl rodo „quota“ klaidą?**
+Užklausa pasiekia Google serverį – vadinasi, raktas, internetas ir JSON užklausa veikia. Tačiau Gemini nuotraukų modeliui (`gemini-2.5-flash-image`) nemokamame plane suteikiamas 0 užklausų limitas, todėl Google atsako klaida. Įjungus mokamą planą (Google Cloud bandomieji kreditai) tas pats kodas grąžintų paredaguotą nuotrauką – jį tikrina unit testai `imageIsFoundAfterTextPart` ir kiti.
+
 **Kas nutinka, jei AI nepavyksta?**
 `try / catch` pagauna klaidą ir parodo `Toast` su priežastimi (pvz. neteisingas raktas – tekstas iš atsakymo `error.message`).
 
