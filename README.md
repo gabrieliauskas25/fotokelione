@@ -20,7 +20,7 @@ Autorius: Gabrielius Vaišvila, grupė MKDf-23/2, VILNIUS TECH.
    - filtrai: juodai balta, sepija, ryškinimas;
    - **išsaugoti** į galeriją;
    - **siųsti el. paštu** – vardas, pavardė ir grupė uždedami automatiškai.
-4. **Papildomi 2 balai – redagavimas su Gemini AI**: nuotrauka ir nurodymas (pvz. „uždėk raudoną nosį“) nusiunčiami į Gemini, atsiųsta nuotrauka parodoma redaktoriuje.
+4. **Papildomi 2 balai – redagavimas su generatyviniu AI**: nuotrauka ir nurodymas (pvz. „uždėk raudoną nosį“) nusiunčiami į Cloudflare Workers AI (modelis FLUX.2), atsiųsta nuotrauka parodoma redaktoriuje.
 
 Gynimo gidas – **[docs/GYNIMAS.md](docs/GYNIMAS.md)**.
 
@@ -30,10 +30,12 @@ Gynimo gidas – **[docs/GYNIMAS.md](docs/GYNIMAS.md)**.
 
 ## Paleidimas
 
-1. Gaukite nemokamą Gemini API raktą: https://aistudio.google.com/apikey
-2. Į projekto failą `local.properties` (jis neįkeliamas į GitHub) įrašykite eilutę:
+1. Užsiregistruokite nemokamai (be kortelės): https://dash.cloudflare.com/sign-up
+2. Susikurkite API raktą (žr. [docs/AI_RAKTAS.md](docs/AI_RAKTAS.md)).
+3. Į projekto failą `local.properties` (jis neįkeliamas į GitHub) įrašykite:
    ```
-   GEMINI_API_KEY=jūsų_raktas
+   CLOUDFLARE_ACCOUNT_ID=paskyros_id
+   CLOUDFLARE_API_TOKEN=raktas
    ```
-3. Android Studio: **File → Sync Project with Gradle Files** ir paleiskite `app` **tikrame telefone** (emuliatoriuje kamera rodo dirbtinį vaizdą).
+4. Android Studio: **File → Sync Project with Gradle Files** ir paleiskite `app` **tikrame telefone** (emuliatoriuje kamera rodo dirbtinį vaizdą).
 Unit testai: `./gradlew testDebugUnitTest`.

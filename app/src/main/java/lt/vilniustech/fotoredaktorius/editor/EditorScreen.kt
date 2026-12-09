@@ -83,7 +83,7 @@ import kotlin.math.min
  *            ir tempiami elementai (pointerInput).
  *  Apačioje: ToolPanel – įrankiai (piešti, perkelti, objektas, tekstas,
  *            rėmelis, filtras, AI), spalvų paletė, storio ir dydžio slankikliai.
- *  AiDialog – nurodymas Gemini AI (pvz. „uždėk raudoną nosį“).
+ *  AiDialog – nurodymas AI (pvz. „uždėk raudoną nosį“).
  * ============================================================================
  */
 
@@ -388,11 +388,11 @@ private fun TextDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
 
 /** Paruošti AI nurodymai (užduoties variantai). Paspaudus – įrašomi į lauką. */
 private val AI_PRESETS = listOf(
-    "Raudona nosis" to "Add a funny red clown nose to the person's face. Keep everything else unchanged.",
-    "Akiniai" to "Put stylish black sunglasses on the person's face. Keep everything else unchanged.",
-    "Suliet veidą" to "Blur the person's face strongly to anonymize it. Keep everything else unchanged.",
-    "Knyga rankoje" to "Put an open book in the person's hand. Keep everything else unchanged.",
-    "Švarkas" to "Dress the person in an elegant dark blazer. Keep everything else unchanged.",
+    "Raudona nosis" to "Edit image 0: add a funny red clown nose to the person's face. Keep everything else unchanged.",
+    "Akiniai" to "Edit image 0: put stylish black sunglasses on the person's face. Keep everything else unchanged.",
+    "Suliet veidą" to "Edit image 0: strongly blur the person's face to anonymize it. Keep everything else unchanged.",
+    "Knyga rankoje" to "Edit image 0: put an open book in the person's hand. Keep everything else unchanged.",
+    "Švarkas" to "Edit image 0: dress the person in an elegant dark blazer. Keep everything else unchanged.",
 )
 
 /** Dialogas AI redagavimui: pasirinkti paruoštą nurodymą arba parašyti savo. */
