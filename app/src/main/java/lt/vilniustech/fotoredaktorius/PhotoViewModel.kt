@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
-import lt.vilniustech.fotoredaktorius.ai.GeminiClient
+import lt.vilniustech.fotoredaktorius.ai.AiClient
 import lt.vilniustech.fotoredaktorius.editor.EditorState
 import lt.vilniustech.fotoredaktorius.editor.FrameItem
 import lt.vilniustech.fotoredaktorius.editor.ItemKind
@@ -35,7 +35,7 @@ import lt.vilniustech.fotoredaktorius.editor.renderEdits
  *  photo    – nuotrauka (iš kameros arba jau paredaguota AI)
  *  state    – kas uždėta ant nuotraukos (EditorState)
  *  tool, color, lineWidth, selection – redaktoriaus įrankiai
- *  aiBusy   – ar šiuo metu laukiame atsakymo iš Gemini AI
+ *  aiBusy   – ar šiuo metu laukiame atsakymo iš AI (Cloudflare Workers AI)
  * ============================================================================
  */
 
@@ -269,25 +269,26 @@ class PhotoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // =====================================================================
-    // AI REDAGAVIMAS (Gemini)
+    // AI REDAGAVIMAS (Cloudflare Workers AI, modelis FLUX.2)
     // =====================================================================
 
     /**
-     * Nusiunčia nuotrauką (su visais pakeitimais) ir nurodymą į Gemini.
+     * Nusiunčia nuotrauką (su visais pakeitimais) ir nurodymą į AI.
      * viewModelScope.launch – korutina: laukiame atsakymo fone, ekranas veikia.
      * Gauta nuotrauka tampa nauja nuotrauka redaktoriuje.
      */
     fun editWithAi(instruction: String) {
-        val apiKey = BuildConfig.GEMINI_API_KEY
-        if (apiKey.isBlank()) {
-            Toast.makeText(context, "Įrašykite GEMINI_API_KEY į local.properties", Toast.LENGTH_LONG).show()
+        val accountId = BuildConfig.CLOUDFLARE_ACCOUNT_ID
+        val apiToken = BuildConfig.CLOUDFLARE_API_TOKEN
+        if (accountId.isBlank() || apiToken.isBlank()) {
+            Toast.makeText(context, "Įrašykite CLOUDFLARE_ACCOUNT_ID ir CLOUDFLARE_API_TOKEN į local.properties", Toast.LENGTH_LONG).show()
             return
         }
         val current = finalBitmap() ?: return
         viewModelScope.launch {
             aiBusy = true
             try {
-                val result = GeminiClient.editPhoto(current, instruction, apiKey)
+                val result = AiClient.editPhoto(current, instruction, accountId, apiToken)
                 startEditing(result) // parodome AI atsiųstą nuotrauką
                 Toast.makeText(context, "AI nuotrauka paruošta", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
