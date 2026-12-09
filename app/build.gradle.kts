@@ -6,9 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Cloudflare Workers AI duomenys imami iš local.properties (šis failas NEĮKELIAMAS į GitHub):
-//   CLOUDFLARE_ACCOUNT_ID=paskyros_id
-//   CLOUDFLARE_API_TOKEN=raktas
+// Gemini API raktas imamas iš local.properties (šis failas NEĮKELIAMAS į GitHub):
+//   GEMINI_API_KEY=jūsų_raktas
 val localProperties = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
@@ -24,9 +23,8 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        // BuildConfig.CLOUDFLARE_ACCOUNT_ID ir BuildConfig.CLOUDFLARE_API_TOKEN – pasiekiami kode
-        buildConfigField("String", "CLOUDFLARE_ACCOUNT_ID", "\"${localProperties.getProperty("CLOUDFLARE_ACCOUNT_ID", "")}\"")
-        buildConfigField("String", "CLOUDFLARE_API_TOKEN", "\"${localProperties.getProperty("CLOUDFLARE_API_TOKEN", "")}\"")
+        // BuildConfig.GEMINI_API_KEY – raktas pasiekiamas kode
+        buildConfigField("String", "GEMINI_API_KEY", "\"${localProperties.getProperty("GEMINI_API_KEY", "")}\"")
     }
 
     buildTypes {
@@ -68,7 +66,7 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
 
-    // OkHttp – HTTP užklausos į AI servisą (Cloudflare Workers AI)
+    // OkHttp – HTTP užklausos į Gemini AI
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testImplementation("junit:junit:4.13.2")

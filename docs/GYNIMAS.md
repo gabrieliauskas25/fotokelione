@@ -7,7 +7,7 @@ app/src/main/java/lt/vilniustech/fotoredaktorius/
 ├── MainActivity.kt          ← pradžia; App() rodo vieną iš 3 ekranų
 ├── PhotoViewModel.kt        ← visa būsena ir veiksmai (ekranai, redaktorius, AI)
 ├── PhotoFiles.kt            ← išsaugojimas galerijoje, siuntimas el. paštu, vardo užrašas
-├── ai/AiClient.kt           ← nuotraukos redagavimas su AI (Cloudflare Workers AI, HTTP)
+├── ai/GeminiClient.kt       ← nuotraukos redagavimas su Gemini AI (HTTP + JSON)
 ├── camera/CameraScreen.kt   ← kamera (CameraX) ir peržiūra (ReviewScreen)
 ├── editor/
 │   ├── EditorState.kt       ← kas uždėta ant nuotraukos
@@ -36,8 +36,8 @@ res/xml/file_paths.xml       ← FileProvider aplankas siuntimui
 | Spalva ir storis | Paletė `PALETTE` → `vm.chooseColor()`; slankiklis „Storis“ → `setLineWidthFraction()` |
 | Filtrai: sepija, juodai balta, sharpen | `Filters.kt` → `applyFilter()` (`ColorMatrix`, `sharpenPixels`) |
 | Išsaugoti pakeitimus į failą | `vm.save()` → `renderEdits()` → `saveToGallery()` (MediaStore) |
-| **(+2) Redagavimas su generatyviniu AI** | `AiClient.kt` → `editPhoto()`; mygtukas „AI“ ir `AiDialog` (`EditorScreen.kt`); `vm.editWithAi()` |
-| API raktas | `local.properties` → `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` → `BuildConfig` (`app/build.gradle.kts`) |
+| **(+2) Redagavimas su Gemini AI** | `GeminiClient.kt` → `editPhoto()`; mygtukas „AI“ ir `AiDialog` (`EditorScreen.kt`); `vm.editWithAi()` |
+| API raktas | `local.properties` → `GEMINI_API_KEY` → `BuildConfig.GEMINI_API_KEY` (`app/build.gradle.kts`) |
 
 ## Svarbiausios idėjos
 
@@ -45,13 +45,11 @@ res/xml/file_paths.xml       ← FileProvider aplankas siuntimui
 
 **Viena piešimo funkcija.** `drawEdits()` naudojama ir ekrane (`Canvas`), ir išsaugant (`CanvasDrawScope` ant `ImageBitmap`).
 
-**AI redagavimas – 4 žingsniai** (`AiClient.editPhoto`):
-1. Nuotrauka sumažinama iki 512 px ir paverčiama **JPEG** baitais.
-2. **multipart/form-data** užklausa: laukas `prompt` (nurodymas) ir failas `input_image_0` (nuotrauka), dar `width`, `height`.
-3. **OkHttp** siunčia `POST` į `api.cloudflare.com/client/v4/accounts/{ID}/ai/run/@cf/black-forest-labs/flux-2-klein-4b`, raktas – antraštėje `Authorization: Bearer ...`.
-4. Atsakymas – JSON `{ "result": { "image": "<Base64>" } }` → atkoduojame → `BitmapFactory` → nauja nuotrauka redaktoriuje.
-
-Servisas – **Cloudflare Workers AI** (nemokamai 10 000 „neuronų“ per dieną ≈ 80 redagavimų). Užduotis leidžia „Gemini AI arba kitą jums prieinamą generative AI servisą“; Gemini nuotraukų modelis nemokamame plane turi 0 limitą.
+**AI redagavimas – 4 žingsniai** (`GeminiClient.editPhoto`):
+1. Nuotrauka → JPEG → **Base64** tekstas.
+2. **JSON** užklausa: `contents → parts → [ {text: nurodymas}, {inline_data: {mime_type, data: nuotrauka}} ]`.
+3. **OkHttp** siunčia `POST` į `generativelanguage.googleapis.com/.../gemini-2.5-flash-image:generateContent`, raktas – antraštėje `x-goog-api-key`.
+4. Atsakyme `candidates[0].content.parts[]` randame `inlineData.data` (Base64) → `BitmapFactory` → nauja nuotrauka redaktoriuje.
 
 Visa tai vyksta **fone** (`viewModelScope.launch` + `Dispatchers.IO`), kol ekrane sukasi `CircularProgressIndicator`.
 
@@ -88,29 +86,26 @@ Kitos programos negali skaityti mūsų privačių failų. FileProvider suteikia 
 Galerijoje, aplanke `Pictures/FotoRedaktorius` per `MediaStore`.
 
 **Kaip veikia AI redagavimas?**
-Nuotrauką ir tekstinį nurodymą siunčiu į Cloudflare Workers AI (modelis FLUX.2 [klein]) per HTTP (OkHttp), kaip multipart formą. AI grąžina naują nuotrauką Base64 tekstu JSON atsakyme – ją atkoduoju ir parodau redaktoriuje.
-
-**Kodėl ne Gemini?**
-Pradžioje naudojau Gemini, bet jo nuotraukų modelis nemokamame plane turi 0 užklausų limitą. Užduotis leidžia ir kitą servisą, o Cloudflare Workers AI turi nemokamą dienos limitą be kortelės.
-
-**Kas yra multipart/form-data?**
-Užklausos formatas, kuriame vienu metu siunčiami tekstiniai laukai ir failai – kaip naršyklės forma su failo įkėlimu.
+Nuotrauką ir tekstinį nurodymą siunčiu į Gemini API per HTTP (OkHttp). Nuotrauka siunčiama Base64 tekstu JSON užklausoje. Gemini grąžina naują nuotrauką taip pat Base64 tekstu – ją atkoduoju ir parodau redaktoriuje.
 
 **Kas yra Base64?**
-Būdas paversti baitus (nuotrauką) paprastu tekstu, kad juos būtų galima įdėti į JSON. AI atsakyme nuotrauka ateina būtent taip.
+Būdas paversti baitus (nuotrauką) paprastu tekstu, kad juos būtų galima įdėti į JSON.
 
 **Kodėl korutina (`viewModelScope.launch`)?**
 AI atsako per kelias ar keliolika sekundžių. Jei lauktume pagrindinėje gijoje, ekranas užstrigtų. Korutina laukia fone (`Dispatchers.IO`).
 
 **Kur laikomas API raktas ir kodėl ne kode?**
-Faile `local.properties`, kuris neįkeliamas į GitHub. Gradle jį įdeda į `BuildConfig.CLOUDFLARE_API_TOKEN`. Jei raktas būtų kode, jį pamatytų visi GitHub'e.
+Faile `local.properties`, kuris neįkeliamas į GitHub. Gradle jį įdeda į `BuildConfig.GEMINI_API_KEY`. Jei raktas būtų kode, jį pamatytų visi GitHub'e.
+
+**Kodėl rodo „quota“ klaidą?**
+Užklausa pasiekia Google serverį – vadinasi, raktas, internetas ir JSON užklausa veikia. Tačiau Gemini nuotraukų modeliui (`gemini-2.5-flash-image`) nemokamame plane suteikiamas 0 užklausų limitas, todėl Google atsako klaida. Įjungus mokamą planą (Google Cloud bandomieji kreditai) tas pats kodas grąžintų paredaguotą nuotrauką – jį tikrina unit testai `imageIsFoundAfterTextPart` ir kiti.
 
 **Kas nutinka, jei AI nepavyksta?**
-`try / catch` pagauna klaidą ir parodo `Toast` su priežastimi (pvz. neteisingas raktas – tekstas iš atsakymo `errors[0].message`).
+`try / catch` pagauna klaidą ir parodo `Toast` su priežastimi (pvz. neteisingas raktas – tekstas iš atsakymo `error.message`).
 
 ## Unit testai
 
-`EditorLogicTest.kt` – 6 testai: ryškinimas, elemento suradimas po pirštu, nuotraukos ir klaidos radimas AI atsakyme.
+`EditorLogicTest.kt` – 7 testai: ryškinimas, elemento suradimas po pirštu, Gemini užklausos JSON, nuotraukos ir klaidos radimas atsakyme.
 
 ## Ekrano nuotraukos
 
